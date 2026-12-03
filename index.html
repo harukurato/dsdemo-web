@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0e0e0e" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>DSdemo</title>
+    <meta content="3.8.5-web" name="application-version" />
+    <script id="ds-api-normalize">
+      // 第三方接口：根地址不应带 /v1；seekapi 预设 OpenAI 协议与模型
+      (function () {
+        try {
+          var origin = localStorage.getItem('chat-demo:api-origin')
+          if (!origin) return
+          var cleaned = origin.trim().replace(/\/+$/, '').replace(/\/v1$/i, '')
+          if (cleaned !== origin) localStorage.setItem('chat-demo:api-origin', cleaned)
+          var host = ''
+          try { host = new URL(cleaned).host } catch (e) { host = '' }
+          if (/seekapi\.cc$/i.test(host)) {
+            if (localStorage.getItem('chat-demo:api-protocol') !== 'openai') localStorage.setItem('chat-demo:api-protocol', 'openai')
+            if (!localStorage.getItem('chat-demo:model-override')) localStorage.setItem('chat-demo:model-override', 'deepseek-v4-pro')
+          }
+        } catch (e) {}
+      })()
+    </script>
+    <script defer src="static/js/main.9f42f638.js"></script>
+    <link href="static/css/main.3925bf64.css" rel="stylesheet" />
+    <link href="web-shell.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- 启动兜底：脚本加载失败时给出可读提示 -->
+    <div id="bootError" hidden>
+      <div class="bootError__card">
+        <h2>页面没有启动成功</h2>
+        <p id="bootErrorText">应用脚本没有加载完。先点「重新加载」；仍然不行的话，把下面的信息截图发给我。</p>
+        <pre id="bootErrorDetail"></pre>
+        <div class="bootError__actions">
+          <button type="button" id="bootErrorReload">重新加载</button>
+          <button type="button" id="bootErrorReset">清除缓存并重载</button>
+        </div>
+      </div>
+    </div>
+    <style>
+      #bootError {
+        position: fixed;
+        inset: 0;
+        z-index: 999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #fff;
+        color: #17181f;
+        font: 15px/1.6 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      #bootError[hidden] {
+        display: none;
+      }
+      #bootError .bootError__card {
+        width: min(560px, 100%);
+      }
+      #bootError h2 {
+        margin: 0 0 10px;
+        font-size: 20px;
+      }
+      #bootError p {
+        margin: 0 0 14px;
+        color: #545557;
+      }
+      #bootError pre {
+        margin: 0 0 16px;
+        padding: 12px;
+        max-height: 220px;
+        overflow: auto;
+        border-radius: 10px;
+        background: #f7f7f8;
+        color: #545557;
+        font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      #bootError .bootError__actions {
+        display: flex;
+        gap: 10px;
+      }
+      #bootError button {
+        height: 40px;
+        padding: 0 16px;
+        border: 1px solid #e5e5e5;
+        border-radius: 999px;
+        background: #fff;
+        color: #17181f;
+        font: inherit;
+        cursor: pointer;
+      }
+      #bootError button:first-child {
+        background: #426efe;
+        border-color: #426efe;
+        color: #fff;
+      }
+      @media (prefers-color-scheme: dark) {
+        #bootError {
+          background: #0e0e0e;
+          color: #f5f6fa;
+        }
+        #bootError p,
+        #bootError pre {
+          color: #b9babb;
+        }
+        #bootError pre {
+          background: #1c1c1c;
+        }
+        #bootError button {
+          background: #1c1c1c;
+          border-color: #3c3c3d;
+          color: #f5f6fa;
+        }
+      }
+    </style>
+    <script>
+      (function () {
+        var errors = []
+        function record(text) {
+          if (!text) return
+          if (errors.indexOf(text) < 0) errors.push(text)
+          var detail = document.getElementById('bootErrorDetail')
+          if (detail) detail.textContent = errors.join('\n')
+        }
+        window.addEventListener(
+          'error',
+          function (event) {
+            var where = event.filename ? ' @ ' + event.filename.split('/').pop() + ':' + event.lineno : ''
+            record((event.message || '脚本加载失败') + where)
+          },
+          true
+        )
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event.reason
+          record('Promise: ' + ((reason && (reason.message || reason)) || 'unknown'))
+        })
+        document.addEventListener('DOMContentLoaded', function () {
+          document.getElementById('bootErrorReload').addEventListener('click', function () {
+            location.reload()
+          })
+          document.getElementById('bootErrorReset').addEventListener('click', function () {
+            Promise.resolve()
+              .then(function () {
+                return 'caches' in window ? caches.keys() : []
+              })
+              .then(function (keys) {
+                return Promise.all(
+                  keys.map(function (key) {
+                    return caches.delete(key)
+                  })
+                )
+              })
+              .then(function () {
+                return navigator.serviceWorker && navigator.serviceWorker.getRegistrations
+                  ? navigator.serviceWorker.getRegistrations()
+                  : []
+              })
+              .then(function (regs) {
+                return Promise.all(
+                  regs.map(function (reg) {
+                    return reg.unregister()
+                  })
+                )
+              })
+              .catch(function () {})
+              .then(function () {
+                location.reload()
+              })
+          })
+          setTimeout(function () {
+            var root = document.getElementById('root')
+            if (root && root.childElementCount > 0) return
+            var box = document.getElementById('bootError')
+            if (!box) return
+            box.hidden = false
+            if (!errors.length) record('没有捕获到具体错误：可能是网络太慢，脚本没加载完。点「重新加载」再试一次。')
+            record('UA: ' + navigator.userAgent)
+          }, 6000)
+        })
+      })()
+    </script>
+    <script defer src="web-shell.js"></script>
+  </body>
+</html>
